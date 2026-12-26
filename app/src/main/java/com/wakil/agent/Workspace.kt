@@ -305,9 +305,9 @@ fun AgentTab(state: AppState) {
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ChipButton("📋 تخطيط", state.mode == "plan") { state.setMode("plan") }
-                ChipButton("✋ اعتماد", state.mode == "ask") { state.setMode("ask") }
-                ChipButton("⚡ تلقائي", state.mode == "auto") { state.setMode("auto") }
+                ChipButton("📋 تخطيط", state.mode == "plan") { state.updateMode("plan") }
+                ChipButton("✋ اعتماد", state.mode == "ask") { state.updateMode("ask") }
+                ChipButton("⚡ تلقائي", state.mode == "auto") { state.updateMode("auto") }
                 ChipButton("${state.provider().name} • ${state.modelFor(state.provider())}", false) {
                     state.screen = Screen.Settings
                 }

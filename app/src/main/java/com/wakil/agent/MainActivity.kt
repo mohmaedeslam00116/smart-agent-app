@@ -174,12 +174,12 @@ class AppState(val store: Store) {
         persistChat()
     }
 
-    fun setMode(m: String) {
+    fun updateMode(m: String) {
         mode = m
         store.putSetting("mode", m)
     }
 
-    fun setProvider(id: String) {
+    fun updateProvider(id: String) {
         providerId = id
         store.putSetting("provider", id)
     }
@@ -846,7 +846,7 @@ fun SettingsScreen(state: AppState) {
                     .fillMaxWidth()
                     .clickable {
                         saveProvider()
-                        state.setProvider(prov.id)
+                        state.updateProvider(prov.id)
                         notice = ""
                     }
                     .border(
@@ -863,7 +863,7 @@ fun SettingsScreen(state: AppState) {
                 ) {
                     RadioButton(
                         selected = prov.id == p.id,
-                        onClick = { saveProvider(); state.setProvider(prov.id) }
+                        onClick = { saveProvider(); state.updateProvider(prov.id) }
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(prov.name, color = C.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
