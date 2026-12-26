@@ -108,7 +108,7 @@ fun CodeBlockView(lang: String?, code: String) {
                     )
                 }
             }
-            androidx.compose.ui.text.selection.SelectionContainer {
+            androidx.compose.foundation.text.selection.SelectionContainer {
                 Text(
                     text = remember(lang, code) { CodeHighlighter.highlight(code, lang) },
                     modifier = Modifier
