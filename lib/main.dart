@@ -22,7 +22,7 @@ class Life {
   int ownSect = 0, disciples = 0, artForms = 0, prison = 0, wins = 0, duels = 0;
   Map<String, int> s = {'body':10,'inner':5,'sword':5,'fist':5,'light':8,'mind':10,'charm':10,'luck':10,'health':80,'wealth':20,'fame':0,'karma':0};
   List<String> arts = [], log = [], ribbons = [];
-  int power() => s['body']! + s['inner']! * 2 + max(s['sword']!, s['fist']!) + s['light']! + realm * 60 + artForms * 8;
+  int power() => s['body']! + s['inner']! * 2 + max<int>(s['sword']!, s['fist']!) + s['light']! + realm * 60 + artForms * 8;
   Map<String, dynamic> toJson() => {'name':name,'origin':origin,'sect':sect,'spouse':spouse,'business':business,'dao':dao,'system':system,'beast':beast,'age':age,'realm':realm,'sectRank':sectRank,'office':office,'region':region,'children':children,'align':align,'ownSect':ownSect,'disciples':disciples,'artForms':artForms,'prison':prison,'wins':wins,'duels':duels,'s':s,'arts':arts,'log':log,'ribbons':ribbons};
   static Life fromJson(Map<String, dynamic> o) {
     final l = Life();
@@ -66,6 +66,7 @@ class _State extends State<GamePage> {
   List<int> sectPower = List.generate(sectNames.length, (_) => rnd(30, 90));
 
   @override void initState() { super.initState(); loadMeta(); }
+  @override Widget build(BuildContext context) => buildUi(context);
   Future<void> loadMeta() async {
     final p = await SharedPreferences.getInstance();
     setState(() { metaKarma = p.getInt('karma') ?? 0; lives = p.getInt('lives') ?? 0;
@@ -146,7 +147,7 @@ class _State extends State<GamePage> {
     final need = 40 + life.realm*55;
     if (life.s['inner']! >= need && life.realm < realms.length-1 && life.age>=8) {
       if (rng.nextDouble() < 0.75) { life.realm++; life.s['health']=min(130,life.s['health']!+25); notes.add('🌩️ اختراق! صرت في Realm «${realms[life.realm]}».'); }
-      else { life.s['health']-=15; notes.add('🌩️ فشل الاختراق وجرح طاقتك.'); }
+      else { life.s['health']=life.s['health']!-15; notes.add('🌩️ فشل الاختراق وجرح طاقتك.'); }
     }
     // عالم حي: قوى الطوائف تتحرك
     for (var i=0;i<sectPower.length;i++) sectPower[i]=(sectPower[i]+rnd(-6,6)).clamp(5,120);
@@ -218,8 +219,7 @@ extension Ui on _State {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
       child: Align(alignment: Alignment.centerRight, child: Text(t, style: const TextStyle(fontSize: 16, height: 1.5))))));
 
-  @override
-  Widget build(BuildContext context) {
+  Widget buildUi(BuildContext context) {
     if (!started) return titleScreen();
     final pages = [lifePage(), characterPage(), sectPage(), worldPage(), logPage()];
     return Scaffold(
@@ -356,7 +356,7 @@ extension Ui on _State {
       final won = life.power()+life.disciples*3 > rnd(120,320);
       life.log.add(won?'انتصرت طائفتك على $enemySect!':'خسرت طائفتك أمام $enemySect.');
       if (won) { life.s['fame']=life.s['fame']!+15; life.s['wealth']=life.s['wealth']!+120; }
-      else { life.disciples=max(0,life.disciples-rnd(2,8)); life.s['health']-=12; }
+      else { life.disciples=max(0,life.disciples-rnd(2,8)); life.s['health']=life.s['health']!-12; }
       await save();
     }, primary: true),
     const Text('قوى طوائف القارة هذا العام:', style: TextStyle(color: muted)),
@@ -429,7 +429,7 @@ extension Duels on _State {
     }
     final won = my >= 5;
     if (won) { life.wins++; life.s['fame']=life.s['fame']!+4; life.s['sword']=life.s['sword']!+1; }
-    else life.s['health']-=rnd(4,12);
+    else life.s['health']=life.s['health']!-rnd(4,12);
     if (mounted) {
       await showDialog(context: context, builder: (ctx)=>AlertDialog(
         backgroundColor: panel,
