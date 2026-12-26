@@ -1,0 +1,28 @@
+# Dart/Flutter tooling
+.dart_tool/
+.packages
+.pub/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# OS
+.DS_Store
+
+# Platform directories are generated on demand via flutter create
+/android/
+/ios/
+/linux/
+/macos/
+/windows/
+/web/
+
+# Lock file stays local so each SDK resolves its own compatible versions
+pubspec.lock
