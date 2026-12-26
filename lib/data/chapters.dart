@@ -1,3 +1,4 @@
+part of '../main.dart';
 // فصول قصة مكتوبة: خيوط متداخلة (رئيسي، منافس، معلم، حب، ظل، طائفة، نظام)
 // كل فصل: الخيط، العنوان، شرط العمر، نص، اختيارات بعواقب
 class Chapter { final String thread, title, text; final int minAge, minRealm; final List<Ch> choices;
