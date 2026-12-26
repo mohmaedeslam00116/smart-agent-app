@@ -14,12 +14,7 @@ extension StoryArcs on _State {
     await showDialog(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
       backgroundColor: panel,
       title: const Text('🪨 حفل الإيقاظ', style: TextStyle(color: gold)),
-      content: Text('يدك على حجر التصنيف… النور ينفجر!
-
-تصنيفك: $rank
-قدرتك الخارقة: $power
-
-${rank == 'F' ? 'ضحك يملأ الساحة. لكنك تعرف: القمامة اليوم قد تصير إمبراطورًا غدًا.' : 'الساحة كلها تصمت. الطوائف ستتنافس عليك.'}',
+      content: Text('يدك على حجر التصنيف… النور ينفجر!\n\nتصنيفك: $rank\nقدرتك الخارقة: $power\n\n${rank == 'F' ? 'ضحك يملأ الساحة. لكنك تعرف: القمامة اليوم قد تصير إمبراطورًا غدًا.' : 'الساحة كلها تصمت. الطوائف ستتنافس عليك.'}',
         style: const TextStyle(color: paper, fontSize: 16, height: 1.9)),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('ابدأ الصعود'))]));
     if (rank == 'F') { life.s['luck'] = life.s['luck']! + 8; addRel('rival', -10); }

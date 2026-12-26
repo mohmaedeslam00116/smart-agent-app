@@ -171,7 +171,7 @@ class _State extends State<GamePage> {
     if (life.ownSect==1) ribbons.add('🏯 مؤسس طائفة');
     if (ribbons.isEmpty) ribbons.add('🌾 حياة هادئة');
     life.ribbons=ribbons;
-    final earned = max(15, 10 + life.realm*8 + (life.s['fame']!/5).floor() + life.children*3;
+    final earned = max(15, 10 + life.realm*8 + (life.s['fame']!/5).floor() + life.children*3);
     metaKarma += earned; lives++;
     for (final r in ribbons) if(!metaRibbons.contains(r)) metaRibbons.add(r);
     setState(() { dead=true; eventTitle='انتهت حياة ${life.name}';

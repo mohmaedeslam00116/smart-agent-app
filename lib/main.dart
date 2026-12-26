@@ -5,13 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data/events.dart';
-
-void main() => runApp(const XuanhuanApp());
-final rng = Random();
-int rnd(int a, int b) => a + rng.nextInt(b - a + 1);
-const gold = Color(0xFFD9B45B), paper = Color(0xFFF1E7D0), muted = Color(0xFF9AA7BD);
-const ink = Color(0xFF0A0E16), panel = Color(0xFF131B2A), borderC = Color(0xFF2C3A55);
-
 part 'core/constants.dart';
 part 'models/life.dart';
 part 'engine/game_state.dart';
@@ -31,6 +24,13 @@ part 'systems/deep.dart';
 part 'data/events2.dart';
 part 'data/events3.dart';
 part 'data/chapters.dart';
+
+void main() => runApp(const XuanhuanApp());
+final rng = Random();
+int rnd(int a, int b) => a + rng.nextInt(b - a + 1);
+const gold = Color(0xFFD9B45B), paper = Color(0xFFF1E7D0), muted = Color(0xFF9AA7BD);
+const ink = Color(0xFF0A0E16), panel = Color(0xFF131B2A), borderC = Color(0xFF2C3A55);
+
 
 class XuanhuanApp extends StatelessWidget {
   const XuanhuanApp({super.key});
