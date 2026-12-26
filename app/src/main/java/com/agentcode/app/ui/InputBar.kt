@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,7 +54,7 @@ import com.agentcode.app.core.PendingFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Message input bar: attachments, text field, send / stop controls. */
+/** Message input bar: attachments, voice input, text field, send / stop controls. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InputBar(
@@ -63,6 +64,7 @@ fun InputBar(
     onRemoveAttachment: (PendingFile) -> Unit,
     onAttachImage: () -> Unit,
     onAttachFile: () -> Unit,
+    onVoiceInput: () -> Unit,
     generating: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit
@@ -114,6 +116,18 @@ fun InputBar(
                 maxLines = 6,
                 enabled = !generating
             )
+            if (!generating) {
+                IconButton(
+                    onClick = onVoiceInput,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = "Voice input",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             if (generating) {
                 FilledIconButton(
                     onClick = onStop,

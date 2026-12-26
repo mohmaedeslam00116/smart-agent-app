@@ -28,4 +28,22 @@ object Utils {
 
     /** Short, pretty model label: "anthropic/claude-sonnet-4.5" -> "claude-sonnet-4.5". */
     fun modelLabel(model: String): String = model.substringAfterLast('/')
+
+    /** Converts Markdown to clean spoken text for the system TTS engine:
+     *  code fences are skipped (announced as "code block"), links keep only
+     *  their label and emphasis markers are stripped. */
+    fun plainTextFromMarkdown(md: String): String {
+        val noCode = md.replace(Regex("```[\\s\\S]*?```"), " … code block skipped … ")
+        return noCode
+            .replace(Regex("!\\[([^\\]]*)]\\(([^)]*)\\)"), "$1, image")
+            .replace(Regex("\\[([^\\]]*)]\\(([^)]*)\\)"), "$1")
+            .replace(Regex("#{1,6}\\s*"), "")
+            .replace(Regex("^\\s*[-*+]\\s", RegexOption.MULTILINE), "")
+            .replace(Regex("^\\s*>\\s?", RegexOption.MULTILINE), "")
+            .replace(Regex("(\\*\\*|__|~~|`{1,3})"), "")
+            .replace(Regex("(?<!\\w)\\*(?!\\w)|(?<!\\w)_(?!\\w)"), "")
+            .replace(Regex("^\\s*\\|.*\\|\\s*$", RegexOption.MULTILINE), "")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+    }
 }

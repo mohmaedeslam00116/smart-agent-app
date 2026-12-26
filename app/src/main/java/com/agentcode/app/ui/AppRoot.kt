@@ -21,7 +21,8 @@ fun AppRoot() {
                 ChatViewModel(
                     ServiceLocator.chatRepository,
                     ServiceLocator.kiloClient,
-                    ServiceLocator.settingsRepository
+                    ServiceLocator.settingsRepository,
+                    ServiceLocator.ttsManager
                 )
             }
             ChatScreen(

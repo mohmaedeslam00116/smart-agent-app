@@ -18,8 +18,12 @@ the Base URL in Settings.
 | --- | --- |
 | Streaming chat | SSE token streaming, live Markdown rendering, syntax-highlighted code blocks with a copy button |
 | Agent mode | A 4-stage pipeline — **Analyze → Plan → Implement → Review** — with collapsible step cards, per-step status, stop button and partial-output persistence |
+| Voice input | Tap the mic and speak — on-device speech recognition feeds the transcript into the input box (no extra permissions) |
+| Read aloud | Any assistant answer can be spoken with the system text-to-speech engine; tap the speaker again to stop |
+| Message actions | Every message has Copy / Share; answers get **Regenerate**, and your own messages get **Edit & resend** (the conversation is trimmed and re-run) |
+| HTML artifacts | HTML code blocks get a **Preview** button that renders them live in an embedded WebView (JavaScript on) — Claude-artifact style |
 | Attachments | Photos (via the system photo picker, downscaled and sent as vision `image_url` parts) and text/code files (read into the prompt, capped at 256 KB) |
-| History | All conversations, messages and attachments persisted locally (Room + SQLite), with search, rename and delete |
+| History | All conversations, messages and attachments persisted locally (Room + SQLite), with search, pin, rename, delete and **share as Markdown** |
 | Settings | Base URL, API key, model catalog fetched live from `/models`, temperature, max tokens, persona customization, connection test |
 | Design | Dark-only Material 3 theme — deep navy surfaces, violet/cyan accents, adaptive launcher icon |
 
@@ -122,6 +126,7 @@ Or open the project in **Android Studio** (Ladybug or newer), let it sync, and p
 2. Paste your Kilo API key → **Test Connection** → pick a model from the catalog.
 3. Back on the chat screen, try the suggestion chips.
 4. Flip to **Agent** mode for multi-step coding tasks and watch the pipeline run.
+5. Tap the **mic** to dictate a message; tap the **speaker** on an answer to hear it read aloud; tap **Preview** on any HTML code block to render it; use the icon row under a message to copy, share, edit & resend, or regenerate; pin chats from the drawer's ⋮ menu.
 
 ## Troubleshooting
 
@@ -151,3 +156,4 @@ Or open the project in **Android Studio** (Ladybug or newer), let it sync, and p
 5. **مفتاح الذكاء الاصطناعي:** سجّل في موقع <https://kilo.ai> وأنشئ ‎API Key‎، ثم داخل التطبيق اضغط أيقونة الترس (الإعدادات) والصق المفتاح في خانة ‎API key‎. لا يوجد مفتاح مدمج في السورس — يجب إدخاله من الإعدادات.
 6. اضغط ‎Test Connection‎ للتأكد، ثم اختر الموديل من قائمة الموديلات (اضغط سطر ‎Model‎).
 7. ارجع لشاشة المحادثة وابدأ. وضع ‎Chat‎ للأسئلة السريعة، ووضع ‎Agent‎ للمهام المعقدة: التحليل ← الخطة ← التنفيذ ← المراجعة.
+8. مزايا إضافية بأسلوب ‎Claude/ChatGPT‎: زر الميكروفون للإدخال الصوتي (تعرّف صوتي على الجهاز بدون صلاحيات إضافية)، زر السماعة لقراءة الجواب بصوت (‎TTS‎)، زر إعادة التوليد ‎Regenerate‎، تعديل رسالتك وإعادة إرسالها، معاينة ‎HTML‎ مباشرة في ‎WebView‎، تثبيت المحادثات ‎Pin‎ في الأعلى، ومشاركة المحادثة كاملة كملف ‎Markdown‎.

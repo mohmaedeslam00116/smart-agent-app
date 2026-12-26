@@ -10,12 +10,15 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ConversationDao {
 
-    @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
     fun all(): Flow<List<ConversationEntity>>
 
     @Transaction
     @Query("SELECT * FROM conversations WHERE id = :id")
     fun observeWithMessages(id: String): Flow<ConversationWithMessages?>
+
+    @Query("SELECT * FROM conversations WHERE id = :id")
+    suspend fun byId(id: String): ConversationEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(conversation: ConversationEntity)
@@ -25,6 +28,9 @@ interface ConversationDao {
 
     @Query("UPDATE conversations SET mode = :mode WHERE id = :id")
     suspend fun setMode(id: String, mode: String)
+
+    @Query("UPDATE conversations SET pinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: String, pinned: Boolean)
 
     @Query("UPDATE conversations SET updatedAt = :now WHERE id = :id")
     suspend fun touch(id: String, now: Long)
@@ -45,6 +51,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC")
     suspend fun listFor(conversationId: String): List<MessageEntity>
 
+    @Query("SELECT * FROM messages WHERE id = :id")
+    suspend fun byId(id: String): MessageEntity?
+
     @Query("SELECT * FROM attachments WHERE messageId = :messageId")
     suspend fun attachmentsFor(messageId: String): List<AttachmentEntity>
 
@@ -56,4 +65,12 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun delete(id: String)
+
+    /** Deletes every message of the conversation with a timestamp strictly after [ts]
+     *  (used by regenerate and edit-and-resend to trim stale replies). */
+    @Query("DELETE FROM messages WHERE conversationId = :conversationId AND timestamp > :ts")
+    suspend fun deleteAfter(conversationId: String, ts: Long)
+
+    @Query("UPDATE messages SET content = :content WHERE id = :id")
+    suspend fun updateContent(id: String, content: String)
 }

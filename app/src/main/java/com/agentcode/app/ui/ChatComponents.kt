@@ -28,12 +28,17 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -71,8 +76,22 @@ import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------- list
 
+/** Callback bundle for the per-message action rows (copy / speak / share / edit / regenerate). */
+class MessageActions(
+    val onCopy: (String) -> Unit,
+    val onShare: (String) -> Unit,
+    val onSpeak: (String, String) -> Unit,
+    val onEdit: (ChatViewModel.UiMessage) -> Unit,
+    val onRegenerate: () -> Unit
+)
+
 @Composable
-fun MessageList(state: ChatViewModel.UiState, modifier: Modifier = Modifier) {
+fun MessageList(
+    state: ChatViewModel.UiState,
+    actions: MessageActions,
+    speakingMessageId: String?,
+    modifier: Modifier = Modifier
+) {
     val listState = rememberLazyListState()
     val streamLength = state.streaming?.text?.length ?: 0
 
@@ -87,6 +106,10 @@ fun MessageList(state: ChatViewModel.UiState, modifier: Modifier = Modifier) {
         }
     }
 
+    // Regenerate is offered on the last assistant bubble of an idle conversation.
+    val canRegenerate = !state.generating && state.conversationId != null
+    val lastAssistantId = state.messages.lastOrNull()?.takeIf { it.role == "assistant" }?.id
+
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -95,14 +118,22 @@ fun MessageList(state: ChatViewModel.UiState, modifier: Modifier = Modifier) {
     ) {
         items(state.messages, key = { it.id }) { msg ->
             when {
-                msg.role == "user" -> UserMessage(msg)
+                msg.role == "user" -> UserMessage(msg, actions)
                 msg.stepId != null -> StepCard(
                     stepId = msg.stepId,
                     status = msg.stepStatus,
                     content = msg.content,
-                    timestamp = msg.timestamp
+                    timestamp = msg.timestamp,
+                    onCopy = { actions.onCopy(msg.content) },
+                    showRegenerate = canRegenerate && msg.id == lastAssistantId,
+                    onRegenerate = actions.onRegenerate
                 )
-                else -> AssistantMessage(msg)
+                else -> AssistantMessage(
+                    msg = msg,
+                    actions = actions,
+                    isSpeaking = msg.id == speakingMessageId,
+                    showRegenerate = canRegenerate && msg.id == lastAssistantId
+                )
             }
         }
         state.streaming?.let { stream ->
@@ -112,7 +143,10 @@ fun MessageList(state: ChatViewModel.UiState, modifier: Modifier = Modifier) {
                         stepId = stream.stepId,
                         status = "running",
                         content = stream.text,
-                        timestamp = null
+                        timestamp = null,
+                        onCopy = { actions.onCopy(stream.text) },
+                        showRegenerate = false,
+                        onRegenerate = actions.onRegenerate
                     )
                 } else {
                     AssistantStreaming(text = stream.text)
@@ -130,7 +164,7 @@ fun MessageList(state: ChatViewModel.UiState, modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------- user turn
 
 @Composable
-private fun UserMessage(msg: ChatViewModel.UiMessage) {
+private fun UserMessage(msg: ChatViewModel.UiMessage, actions: MessageActions) {
     Column(
         Modifier
             .fillMaxWidth(),
@@ -163,12 +197,30 @@ private fun UserMessage(msg: ChatViewModel.UiMessage) {
                 )
             }
         }
-        Text(
-            text = Utils.clockTime(msg.timestamp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(top = 2.dp)
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = Utils.clockTime(msg.timestamp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            MessageActionIcon(
+                icon = Icons.Rounded.ContentCopy,
+                description = "Copy message",
+                onClick = { actions.onCopy(msg.content) }
+            )
+            MessageActionIcon(
+                icon = Icons.Rounded.Edit,
+                description = "Edit and resend",
+                onClick = { actions.onEdit(msg) }
+            )
+            MessageActionIcon(
+                icon = Icons.Rounded.Share,
+                description = "Share message",
+                onClick = { actions.onShare(msg.content) }
+            )
+        }
     }
 }
 
@@ -247,7 +299,12 @@ private fun formatKb(bytes: Long): String =
 // ---------------------------------------------------------------- assistant
 
 @Composable
-private fun AssistantMessage(msg: ChatViewModel.UiMessage) {
+private fun AssistantMessage(
+    msg: ChatViewModel.UiMessage,
+    actions: MessageActions,
+    isSpeaking: Boolean,
+    showRegenerate: Boolean
+) {
     Column(Modifier.fillMaxWidth()) {
         AgentHeader(timestamp = Utils.clockTime(msg.timestamp))
         Spacer(Modifier.height(6.dp))
@@ -276,6 +333,31 @@ private fun AssistantMessage(msg: ChatViewModel.UiMessage) {
             }
         } else {
             MarkdownText(markdown = msg.content)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MessageActionIcon(
+                icon = Icons.Rounded.ContentCopy,
+                description = "Copy message",
+                onClick = { actions.onCopy(msg.content) }
+            )
+            MessageActionIcon(
+                icon = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                description = if (isSpeaking) "Stop reading" else "Read aloud",
+                highlight = isSpeaking,
+                onClick = { actions.onSpeak(msg.id, msg.content) }
+            )
+            MessageActionIcon(
+                icon = Icons.Rounded.Share,
+                description = "Share message",
+                onClick = { actions.onShare(msg.content) }
+            )
+            if (showRegenerate) {
+                MessageActionIcon(
+                    icon = Icons.Rounded.Refresh,
+                    description = "Regenerate",
+                    onClick = actions.onRegenerate
+                )
+            }
         }
     }
 }
@@ -335,7 +417,10 @@ private fun StepCard(
     stepId: String,
     status: String?,
     content: String,
-    timestamp: Long?
+    timestamp: Long?,
+    onCopy: () -> Unit,
+    showRegenerate: Boolean,
+    onRegenerate: () -> Unit
 ) {
     val title = AppDefaults.stepTitle(stepId)
     var expanded by rememberSaveable {
@@ -365,6 +450,13 @@ private fun StepCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.weight(1f))
+                if (showRegenerate) {
+                    MessageActionIcon(
+                        icon = Icons.Rounded.Refresh,
+                        description = "Regenerate",
+                        onClick = onRegenerate
+                    )
+                }
                 if (timestamp != null) {
                     Text(
                         text = Utils.clockTime(timestamp),
@@ -386,6 +478,14 @@ private fun StepCard(
                         TypingDots()
                     } else {
                         MarkdownText(markdown = content)
+                        Spacer(Modifier.height(6.dp))
+                        Row {
+                            MessageActionIcon(
+                                icon = Icons.Rounded.ContentCopy,
+                                description = "Copy step output",
+                                onClick = onCopy
+                            )
+                        }
                     }
                 }
             }
@@ -424,6 +524,31 @@ private fun StepStatusIcon(status: String?) {
 }
 
 // ---------------------------------------------------------------- indicators
+
+/** Small, subtle icon button used in per-message action rows. */
+@Composable
+private fun MessageActionIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    highlight: Boolean = false
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(28.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (highlight) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+            },
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
 
 @Composable
 private fun TypingBubble() {

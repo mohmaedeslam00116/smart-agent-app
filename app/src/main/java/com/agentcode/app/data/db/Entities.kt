@@ -1,5 +1,6 @@
 package com.agentcode.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -14,7 +15,11 @@ data class ConversationEntity(
     /** "chat" or "agent" — the mode this conversation runs in. */
     val mode: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** Pinned conversations float to the top of the history drawer. The defaultValue
+     *  mirrors MIGRATION_1_2's "DEFAULT 0" so Room's post-migration schema check passes. */
+    @ColumnInfo(defaultValue = "0")
+    val pinned: Boolean = false
 )
 
 @Entity(
@@ -75,6 +80,10 @@ data class MessageWithAttachments(
 
 data class ConversationWithMessages(
     @Embedded val conversation: ConversationEntity,
-    @Relation(parentColumn = "id", entityColumn = "conversationId")
+    @Relation(
+        entity = MessageEntity::class,
+        parentColumn = "id",
+        entityColumn = "conversationId"
+    )
     val messages: List<MessageWithAttachments>
 )

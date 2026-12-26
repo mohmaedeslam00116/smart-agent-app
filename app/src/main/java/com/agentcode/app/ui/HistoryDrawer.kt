@@ -19,7 +19,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -47,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.agentcode.app.core.Utils
 import com.agentcode.app.data.db.ConversationEntity
 
-/** Left drawer: conversation history with search, rename and delete. */
+/** Left drawer: conversation history with search, pin, rename, share and delete. */
 @Composable
 fun HistoryDrawer(
     conversations: List<ConversationEntity>,
@@ -55,7 +57,9 @@ fun HistoryDrawer(
     onNewChat: () -> Unit,
     onOpen: (String) -> Unit,
     onRename: (String, String) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    onPinToggle: (String) -> Unit,
+    onShare: (String) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
@@ -131,7 +135,9 @@ fun HistoryDrawer(
                         active = conv.id == activeId,
                         onOpen = { onOpen(conv.id) },
                         onRename = { renameTarget = conv },
-                        onDelete = { deleteTarget = conv }
+                        onDelete = { deleteTarget = conv },
+                        onPinToggle = { onPinToggle(conv.id) },
+                        onShare = { onShare(conv.id) }
                     )
                 }
             }
@@ -194,7 +200,9 @@ private fun ConversationRow(
     active: Boolean,
     onOpen: () -> Unit,
     onRename: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onPinToggle: () -> Unit,
+    onShare: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val container = if (active) {
@@ -214,18 +222,29 @@ private fun ConversationRow(
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
         ) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = conv.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = conv.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (conv.pinned) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = "Pinned",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = Utils.relativeTime(conv.updatedAt),
@@ -264,11 +283,29 @@ private fun ConversationRow(
                     onDismissRequest = { menuOpen = false }
                 ) {
                     DropdownMenuItem(
+                        text = { Text(if (conv.pinned) "Unpin" else "Pin") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.PushPin, contentDescription = null)
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onPinToggle()
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Rename") },
                         leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             onRename()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share as Markdown") },
+                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onShare()
                         }
                     )
                     DropdownMenuItem(

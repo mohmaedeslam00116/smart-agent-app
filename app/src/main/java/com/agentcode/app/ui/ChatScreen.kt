@@ -1,5 +1,9 @@
 package com.agentcode.app.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -8,20 +12,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -33,7 +42,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -41,6 +52,7 @@ import com.agentcode.app.ChatViewModel
 import com.agentcode.app.core.AppDefaults
 import com.agentcode.app.core.Media
 import com.agentcode.app.core.PendingFile
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,9 +65,11 @@ fun ChatScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
 
     var input by rememberSaveable { mutableStateOf("") }
     var pending by remember { mutableStateOf(listOf<PendingFile>()) }
+    var editTarget by remember { mutableStateOf<ChatViewModel.UiMessage?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -87,6 +101,64 @@ fun ChatScreen(
         }
     }
 
+    // On-device speech recognition: tap the mic, speak, the transcript lands in
+    // the input field. Uses the system speech service — no extra permission needed.
+    val speechPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val heard = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!heard.isNullOrEmpty()) {
+                input = if (input.isBlank()) heard else "$input $heard"
+            } else {
+                Toast.makeText(context, "Didn't catch that. Try again.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val startVoiceInput = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message…")
+        }
+        try {
+            speechPicker.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(
+                context,
+                "Voice input is not available on this device.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun shareText(subject: String, text: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share chat"))
+    }
+
+    val messageActions = MessageActions(
+        onCopy = { text ->
+            clipboardManager.setText(AnnotatedString(text))
+            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+        },
+        onShare = { text -> shareText("AgentCode message", text) },
+        onSpeak = { id, markdown -> vm.speakMessage(id, markdown) },
+        onEdit = { msg -> editTarget = msg },
+        onRegenerate = { vm.regenerate() }
+    )
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -102,7 +174,18 @@ fun ChatScreen(
                     scope.launch { drawerState.close() }
                 },
                 onRename = { id, title -> vm.renameConversation(id, title) },
-                onDelete = { id -> vm.deleteConversation(id) }
+                onDelete = { id -> vm.deleteConversation(id) },
+                onPinToggle = { id -> vm.togglePin(id) },
+                onShare = { id ->
+                    scope.launch {
+                        val md = vm.exportConversation(id)
+                        if (md != null) {
+                            shareText("AgentCode chat", md)
+                        } else {
+                            Toast.makeText(context, "Nothing to share yet.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
             )
         }
     ) {
@@ -148,6 +231,22 @@ fun ChatScreen(
                             onClick = { vm.setMode(AppDefaults.MODE_AGENT) }
                         )
                         Spacer(Modifier.width(6.dp))
+                        if (state.conversationId != null && state.messages.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    val id = state.conversationId
+                                    if (id != null) {
+                                        scope.launch {
+                                            val md = vm.exportConversation(id)
+                                            if (md != null) shareText("AgentCode chat", md)
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = "Share chat")
+                            }
+                        }
+                        Spacer(Modifier.width(2.dp))
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                         }
@@ -179,6 +278,8 @@ fun ChatScreen(
                     }
                     MessageList(
                         state = state,
+                        actions = messageActions,
+                        speakingMessageId = state.speakingMessageId,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -194,6 +295,7 @@ fun ChatScreen(
                         )
                     },
                     onAttachFile = { filePicker.launch("*/*") },
+                    onVoiceInput = startVoiceInput,
                     generating = state.generating,
                     onSend = {
                         vm.send(input, pending)
@@ -204,6 +306,33 @@ fun ChatScreen(
                 )
             }
         }
+    }
+
+    editTarget?.let { msg ->
+        var draft by remember(msg.id) { mutableStateOf(msg.content) }
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            title = { Text("Edit message") },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 8
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.editAndResend(msg.id, draft)
+                        editTarget = null
+                    }
+                ) { Text("Save & resend") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 

@@ -7,6 +7,7 @@ import com.agentcode.app.core.AppDefaults
 import com.agentcode.app.core.ErrorTexts
 import com.agentcode.app.core.Media
 import com.agentcode.app.core.PendingFile
+import com.agentcode.app.core.TtsManager
 import com.agentcode.app.core.Utils
 import com.agentcode.app.data.ApiConfig
 import com.agentcode.app.data.ChatRepository
@@ -41,7 +42,8 @@ import kotlinx.coroutines.withContext
 class ChatViewModel(
     private val repo: ChatRepository,
     private val client: KiloClient,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val tts: TtsManager
 ) : ViewModel() {
 
     // ---------------------------------------------------------------- model
@@ -72,7 +74,9 @@ class ChatViewModel(
         val streaming: StreamingBubble? = null,
         val generating: Boolean = false,
         val error: String? = null,
-        val needsKey: Boolean = false
+        val needsKey: Boolean = false,
+        /** Id of the message currently being read aloud (null = silent). */
+        val speakingMessageId: String? = null
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -95,6 +99,17 @@ class ChatViewModel(
                 _state.update { it.copy(modelLabel = Utils.modelLabel(cfg.model)) }
             }
         }
+        // Clear the speaking indicator when playback ends on its own.
+        viewModelScope.launch {
+            tts.speaking.collect { active ->
+                if (!active) _state.update { it.copy(speakingMessageId = null) }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        tts.stop()
+        super.onCleared()
     }
 
     private fun nextTimestamp(): Long = synchronized(tsLock) {
@@ -172,27 +187,80 @@ class ChatViewModel(
             }
 
             val userMsg = repo.insertUserMessage(convId, trimmed, files, nextTimestamp())
+            runTurn(convId, cfg, userMsg)
+        }
+    }
 
-            try {
-                if (_state.value.mode == AppDefaults.MODE_AGENT) {
-                    runAgent(convId, cfg, userMsg)
-                } else {
-                    runChat(convId, cfg, userMsg)
+    /** Re-runs the generation for the last user turn: stale replies are deleted first. */
+    fun regenerate() {
+        val s = _state.value
+        if (s.generating) return
+        val cid = s.conversationId ?: return
+        val lastUser = s.messages.lastOrNull { it.role == "user" } ?: return
+        relaunchFromUser(cid, lastUser.id, lastUser.timestamp, editedText = null)
+    }
+
+    /** Edits a previous user message, removes everything after it, and sends it again. */
+    fun editAndResend(messageId: String, newText: String) {
+        val clean = newText.trim()
+        if (clean.isEmpty()) return
+        if (_state.value.generating) return
+        val cid = _state.value.conversationId ?: return
+        relaunchFromUser(cid, messageId, null, editedText = clean)
+    }
+
+    private fun relaunchFromUser(cid: String, messageId: String, ts: Long?, editedText: String?) {
+        generationJob = viewModelScope.launch {
+            val cfg = settings.snapshot()
+            if (cfg.apiKey.isBlank()) {
+                _state.update {
+                    it.copy(
+                        error = "Add your Kilo Gateway API key in Settings to start chatting.",
+                        needsKey = true
+                    )
                 }
-            } catch (ce: CancellationException) {
-                withContext(NonCancellable) {
-                    persistStreamingPartial(convId, stopped = true, failed = false, errorNote = null)
-                }
-                throw ce
-            } catch (e: Exception) {
-                val msg = ErrorTexts.exception(e)
-                withContext(NonCancellable) {
-                    persistStreamingPartial(convId, stopped = false, failed = true, errorNote = msg)
-                }
-                _state.update { it.copy(error = msg) }
-            } finally {
-                _state.update { it.copy(generating = false, streaming = null) }
+                return@launch
             }
+            val target = repo.messageById(messageId)
+            if (target == null || target.role != "user" || target.conversationId != cid) {
+                _state.update { it.copy(error = "That message is no longer available.") }
+                return@launch
+            }
+            val userMsg = if (editedText != null) {
+                repo.updateMessageContent(messageId, editedText)
+                target.copy(content = editedText)
+            } else {
+                target
+            }
+            _state.update { it.copy(generating = true, error = null, needsKey = false) }
+            val cutoff = ts ?: target.timestamp
+            repo.deleteMessagesAfter(cid, cutoff)
+            runTurn(cid, cfg, userMsg)
+        }
+    }
+
+    /** Shared send/regenerate body: runs the chat or agent pipeline for a user message. */
+    private suspend fun runTurn(convId: String, cfg: ApiConfig, userMsg: MessageEntity) {
+        stopSpeaking() // a new generation replaces whatever was being read aloud
+        try {
+            if (_state.value.mode == AppDefaults.MODE_AGENT) {
+                runAgent(convId, cfg, userMsg)
+            } else {
+                runChat(convId, cfg, userMsg)
+            }
+        } catch (ce: CancellationException) {
+            withContext(NonCancellable) {
+                persistStreamingPartial(convId, stopped = true, failed = false, errorNote = null)
+            }
+            throw ce
+        } catch (e: Exception) {
+            val msg = ErrorTexts.exception(e)
+            withContext(NonCancellable) {
+                persistStreamingPartial(convId, stopped = false, failed = true, errorNote = msg)
+            }
+            _state.update { it.copy(error = msg) }
+        } finally {
+            _state.update { it.copy(generating = false, streaming = null) }
         }
     }
 
@@ -215,6 +283,79 @@ class ChatViewModel(
             repo.deleteConversation(id)
             if (_state.value.conversationId == id) {
                 newChat()
+            }
+        }
+    }
+
+    /** Pins/unpins a conversation (pinned ones sort to the top of the drawer). */
+    fun togglePin(id: String) {
+        val current = history.value.find { it.id == id }?.pinned ?: return
+        viewModelScope.launch { repo.setPinned(id, !current) }
+    }
+
+    // ------------------------------------------------------------ voice / TTS
+
+    /** Reads an assistant message aloud with the system TTS engine. */
+    fun speakMessage(id: String, markdown: String) {
+        if (_state.value.speakingMessageId == id) {
+            stopSpeaking()
+            return
+        }
+        val plain = Utils.plainTextFromMarkdown(markdown)
+        if (plain.isEmpty()) {
+            _state.update { it.copy(error = "Nothing to read aloud — this message has no text.") }
+            return
+        }
+        val queued = tts.speak(plain)
+        if (!queued) {
+            _state.update {
+                it.copy(error = "Text-to-speech is not available on this device.")
+            }
+            return
+        }
+        _state.update { it.copy(speakingMessageId = id) }
+    }
+
+    fun stopSpeaking() {
+        tts.stop()
+        _state.update { it.copy(speakingMessageId = null) }
+    }
+
+    // --------------------------------------------------------------- export
+
+    /** Full conversation as Markdown, ready for the Android share sheet. */
+    suspend fun exportConversation(id: String): String? {
+        val conv = repo.conversationById(id) ?: return null
+        val msgs = repo.listMessages(id)
+        val model = settings.snapshot().model
+        return buildString {
+            appendLine("# ${conv.title}")
+            appendLine()
+            appendLine("_Exported from AgentCode · ${Utils.modelLabel(model)}_")
+            appendLine()
+            msgs.forEach { m ->
+                when {
+                    m.role == "user" -> {
+                        appendLine("## You")
+                        appendLine()
+                        appendLine(m.content)
+                        appendLine()
+                    }
+
+                    m.stepId != null -> {
+                        appendLine("### ${AppDefaults.stepTitle(m.stepId)} step")
+                        appendLine()
+                        appendLine(m.content)
+                        appendLine()
+                    }
+
+                    else -> {
+                        appendLine("## AgentCode")
+                        appendLine()
+                        appendLine(m.content)
+                        appendLine()
+                    }
+                }
             }
         }
     }

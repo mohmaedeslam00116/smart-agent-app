@@ -27,6 +27,11 @@ class ChatRepository(private val db: AppDatabase) {
     suspend fun listMessages(conversationId: String): List<MessageEntity> =
         messageDao.listFor(conversationId)
 
+    suspend fun conversationById(id: String): ConversationEntity? =
+        conversationDao.byId(id)
+
+    suspend fun messageById(id: String): MessageEntity? = messageDao.byId(id)
+
     suspend fun attachmentsFor(messageId: String): List<AttachmentEntity> =
         messageDao.attachmentsFor(messageId)
 
@@ -99,6 +104,16 @@ class ChatRepository(private val db: AppDatabase) {
 
     suspend fun renameConversation(id: String, title: String, now: Long) =
         conversationDao.rename(id, title, now)
+
+    suspend fun setPinned(id: String, pinned: Boolean) = conversationDao.setPinned(id, pinned)
+
+    /** Rewrites the text of an existing (user) message — part of edit-and-resend. */
+    suspend fun updateMessageContent(id: String, content: String) =
+        messageDao.updateContent(id, content)
+
+    /** Removes every reply that arrived after the given timestamp (attachments cascade). */
+    suspend fun deleteMessagesAfter(conversationId: String, ts: Long) =
+        messageDao.deleteAfter(conversationId, ts)
 
     /** Deletes the conversation row (messages and attachment rows cascade) and removes
      *  attachment files from private storage. */
