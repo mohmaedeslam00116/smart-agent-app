@@ -1,0 +1,58 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # No gradle-wrapper is committed; a pinned Gradle version is provisioned here instead.
+      - name: Setup Gradle 8.9
+        run: |
+          curl -sfL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle-8.9-bin.zip
+          unzip -q /tmp/gradle-8.9-bin.zip -d "$HOME/gradle-dist"
+          echo "$HOME/gradle-dist/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: Setup Unified Signing Key
+        env:
+          SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY_BASE64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -n "$SIGNING_KEY_B64" ]; then
+            printf '%s' "$SIGNING_KEY_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            if [ -s "$HOME/.android/debug.keystore" ]; then
+              echo "KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+              echo "STORE_PASSWORD=android"       >> "$GITHUB_ENV"
+              echo "KEY_ALIAS=androiddebugkey"    >> "$GITHUB_ENV"
+              echo "KEY_PASSWORD=android"         >> "$GITHUB_ENV"
+              echo "Unified signing key configured."
+            else
+              rm -f "$HOME/.android/debug.keystore"
+              echo "SIGNING_KEY_BASE64 decoded to an empty file; falling back to debug signing."
+            fi
+          else
+            echo "SIGNING_KEY_BASE64 secret not set; using debug signing."
+          fi
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgentCode-APK
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
