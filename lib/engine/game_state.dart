@@ -5,6 +5,8 @@ class _State extends State<GamePage> {
   Life life = Life();
   bool started = false, dead = false, choosingOrigin = false;
   int tab = 0, metaKarma = 0, lives = 0;
+  bool reduceHaptics = false;
+  Set<String> metaAchievements = {};
   List<String> metaRibbons = [];
   String eventTitle = '', eventText = '', resultText = '';
   List<Ch> eventChoices = [];
@@ -17,7 +19,7 @@ class _State extends State<GamePage> {
   @override Widget build(BuildContext context) => buildUi(context);
   Future<void> loadMeta() async {
     final p = await SharedPreferences.getInstance();
-    setState(() { metaKarma = p.getInt('karma') ?? 0; lives = p.getInt('lives') ?? 0;
+    setState(() { metaKarma = p.getInt('karma') ?? 0; lives = p.getInt('lives') ?? 0; metaAchievements = (p.getStringList('ach') ?? []).toSet();
       metaRibbons = p.getStringList('ribbons') ?? []; });
   }
   Future<void> save() async {
@@ -25,7 +27,7 @@ class _State extends State<GamePage> {
     final prev = p.getString('life');
     if (prev != null) await p.setString('life_bak', prev); // نسخة احتياطية قبل الكتابة
     await p.setString('life', jsonEncode(life.toJson()));
-    await p.setInt('karma', metaKarma); await p.setInt('lives', lives);
+    await p.setInt('karma', metaKarma); await p.setInt('lives', lives); await p.setStringList('ach', metaAchievements.toList());
     await p.setStringList('ribbons', metaRibbons);
     if (mounted) setState(() {});
   }
@@ -74,7 +76,7 @@ class _State extends State<GamePage> {
     setState(() => awaitingYear = false);
     final notes = <String>[];
     switch (focus) {
-      case 'inner': life.s['inner']=life.s['inner']!+rnd(2,5); notes.add('زرعت التشي في بحر طاقتك.'); break;
+      case 'inner': life.s['inner']=life.s['inner']!+rnd(3,6); notes.add('زرعت التشي في بحر طاقتك.'); break;
       case 'sword': life.s['sword']=life.s['sword']!+rnd(2,5); life.s['body']=life.s['body']!+1; notes.add('أطلقت قدرتك الخارقة ألف مرة عند الفجر.'); break;
       case 'fist': life.s['fist']=life.s['fist']!+rnd(2,5); life.s['body']=life.s['body']!+2; notes.add('جذرك الروحي صار أنقى وأقوى.'); break;
       case 'light': life.s['light']=life.s['light']!+rnd(2,5); notes.add('تدرّبت على الطيران فوق الأسطح كظل.'); break;
@@ -94,35 +96,46 @@ class _State extends State<GamePage> {
         break;
       case 'dao':
         if (life.dao.isEmpty && life.innerTotal>60 && rng.nextDouble()<0.5) { life.dao=daos[rng.nextInt(daos.length)]; notes.add('⚡ أدركت ${life.dao}!'); }
-        else { life.s['mind']=life.s['mind']!+2; life.s['inner']=life.s['inner']!+2; notes.add('تأملت في قوانين السماء دون أن يفتح بابه بعد.'); }
+        else { life.s['mind']=life.s['mind']!+2; life.s['inner']=life.s['inner']!+2; notes.add('تأملت في قوانين الطبيعة دون أن يفتح بابه بعد.'); }
         break;
     }
+    final p2 = phase2Focus(focus); if (p2 != null) notes.add(p2);
     if (life.system.isNotEmpty) { life.s['inner']=life.s['inner']!+1; notes.add('【${life.system}】 مهمة مكتملة: +طاقة.'); }
     // اختراق Realm
-    final need = 40 + life.realm*55;
+    final need = 25 + life.realm*35; // مضبوط بمحاكاة 1000 حياة
     if (life.s['inner']! >= need && life.realm < realms.length-1 && life.age>=8) {
-      if (rng.nextDouble() < 0.75) { life.realm++; life.s['health']=min(130,life.s['health']!+25); notes.add('🌩️ اختراق! صرت في Realm «${realms[life.realm]}».'); }
+      final trib = 0.75 + life.formationLvl*0.02 - life.toxicity*0.03 + (life.s['karma']!>30?0.08:life.s['karma']!<-30?-0.15:0);
+      if (rng.nextDouble() < trib) { life.realm++; life.toxicity=max(0,life.toxicity-2); notes.add('⚡ نجوت من محنة البرق!'); if (rng.nextDouble()<0.25) { life.s['mind']=life.s['mind']!+3; notes.add('😈 واجهت شيطان قلبك — ذكرياتك القديمة — وانتصرت. عقلك أقوى.'); } life.s['inner']=life.s['inner']!-(need*0.6).floor(); life.s['health']=min(130,life.s['health']!+25); notes.add('🌩️ اختراق! صرت في Realm «${realms[life.realm]}».'); }
       else { life.s['health']=life.s['health']!-15; notes.add('🌩️ فشل الاختراق وجرح طاقتك.'); }
     }
     // عالم حي: قوى الطوائف تتحرك
     for (var i=0;i<sectPower.length;i++) sectPower[i]=(sectPower[i]+rnd(-6,6)).clamp(5,120);
     if (rng.nextDouble()<0.18) notes.add('📰 ${sectNames[rng.nextInt(sectNames.length)]} ${['ازدهرت هذا العام','خسرت حربًا صغيرة','ضربها وباء','أقامت مهرجانًا عظيمًا'][rng.nextInt(4)]}.');
     notes.addAll(arcNotes());
+    notes.addAll(simulateWorldYear());
+    notes.addAll(phase3Year());
+    notes.addAll(rumorYear());
+    for (final a in checkAchievements()) notes.add('🏆 إنجاز جديد: $a');
     life.log.add('عمر ${life.age}: ${notes.join(' ')}');
     await save();
     // بطولة كل 5 سنوات
-    if (life.age>=16 && life.age%5==0) { await tournament(); }
+    if (life.age>=16 && life.age%5==0) { await tournament(); spreadMemory('قاتل في بطولة التصنيف', 3); }
     if (life.age == 16 && !life.flags.contains('awakened')) await awakeningCeremony();
+    if (await deepEvent()) return;
+    if (await emergentStory()) return;
+    if (await storyChapter()) return;
+    if (await specialYear()) return;
     if (await characterEvent()) return;
     // حدث عشوائي
-    final pool = [...events, ...events2].where((e)=>life.age>=e.a&&life.age<=e.b&&
+    final pool = [...events, ...events2, ...events3].where((e)=>life.age>=e.a&&life.age<=e.b&&
       (e.g=='any'||(e.g=='nosect'&&life.sect.isEmpty)||(e.g=='family'&&life.spouse.isNotEmpty))).toList();
     final ev = pool[rng.nextInt(pool.length)];
-    setState(() { eventTitle=ev.t; eventText='${notes.join('\n')}\n\n${ev.x}'; eventChoices=ev.c; resultText=''; });
+    setState(() { eventTitle=ev.t; eventText='${siftNews(notes).join('\n')}\n\n${ev.x}'; eventChoices=ev.c; resultText=''; });
   }
   String rankName() => ['بلا رتبة','تلميذ خارجي','تلميذ داخلي','تلميذ أساسي','شيخ','شيخ كبير','زعيم طائفة'][life.sectRank.clamp(0,6)];
 
   void pickChoice(Ch c) {
+    if (!reduceHaptics) { HapticFeedback.selectionClick(); SystemSound.play(SystemSoundType.click); }
     applyFx(c.fx);
     if (pendingNpc.isNotEmpty) {
       addRel(pendingNpc, c.t.contains('تجاهل') || c.t.contains('ارفض') ? -8 : 8);
@@ -134,6 +147,7 @@ class _State extends State<GamePage> {
     life.log.add('عمر ${life.age}: ${c.o}');
     setState(() { resultText=c.o; eventChoices=[]; });
     save();
+    if (life.s['health']!<=0) die();
   }
   Future<void> nextYear() async {
     life.age++;
@@ -157,7 +171,7 @@ class _State extends State<GamePage> {
     if (life.ownSect==1) ribbons.add('🏯 مؤسس طائفة');
     if (ribbons.isEmpty) ribbons.add('🌾 حياة هادئة');
     life.ribbons=ribbons;
-    final earned = 10 + life.realm*8 + (life.s['fame']!/5).floor() + life.children*3;
+    final earned = max(15, 10 + life.realm*8 + (life.s['fame']!/5).floor() + life.children*3;
     metaKarma += earned; lives++;
     for (final r in ribbons) if(!metaRibbons.contains(r)) metaRibbons.add(r);
     setState(() { dead=true; eventTitle='انتهت حياة ${life.name}';

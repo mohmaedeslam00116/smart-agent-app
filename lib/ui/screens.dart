@@ -90,11 +90,15 @@ extension Ui on _State {
         ])),
       const SizedBox(height: 14),
       if (dead) ...[
+                bigBtn('📋 انسخ بطاقة حياتك للمشاركة', () {
+          Clipboard.setData(ClipboardData(text:
+            '⚔️ أسطورة التصنيف\n${life.name} — مات عن ${life.age} عامًا\nRealm: ${realms[life.realm]} | تصنيف: ${life.rank}\nالأشرطة: ${life.ribbons.join('، ')}\nحيواتي: $lives | كارما: $metaKarma'));
+        }),
         bigBtn('🌅 ولادة جديدة — روحك تتذكر', ()=>setState((){started=false;choosingOrigin=true;}), primary: true),
         if (life.children>0) bigBtn('👶 أكمل كوارثك (ابنك يرث فنك ومشروعك)', (){
           final heir = Life(); heir.name='ابن ${life.name}'; heir.origin='وريث أسطورة';
           heir.s['sword']=life.s['sword']!~/2; heir.s['wealth']=life.s['wealth']!~/2;
-          heir.artForms=life.artForms; heir.business=life.business; heir.sect=life.sect;
+          heir.artForms=life.artForms; heir.business=life.business; heir.sect=life.sect; heir.weapon=life.weapon; heir.beast=life.beast; heir.beastLvl=life.beastLvl; heir.root=life.root; heir.bloodline=life.bloodline; heir.s['fame']=life.s['fame']!~/3;
           life=heir; setState(()=>dead=false); save(); showYear();
         }),
       ] else if (awaitingYear) ...[
@@ -108,7 +112,11 @@ extension Ui on _State {
         bigBtn('🧭 سفر لمنطقة جديدة', ()=>doYear('travel')),
         bigBtn('🏯 طائفة / تلاميذ', ()=>doYear('sect')),
         bigBtn('🌌 تطوير فنك الخاص (شكل ${life.artForms}/9)', ()=>doYear('art')),
-        bigBtn('🌀 تأمل في قوانين السماء', ()=>doYear('dao')),
+        bigBtn('🌀 تأمل في قوانين الطبيعة', ()=>doYear('dao')),
+        bigBtn('🔥 خيمياء وصقل حبوب (أعشاب ${life.herbs})', ()=>doYear('alchemy')),
+        bigBtn(life.pills>0?'💊 ابتلع حبة اختراق (${life.pills})':'🔒 حبة اختراق — اصقل بالخيمياء أولًا', life.pills>0?()=>doYear('pill'):null),
+        bigBtn('🐾 وحش روحي${life.beast.isEmpty?'':' — ${life.beast} Lv${life.beastLvl}'}', ()=>doYear('beast')),
+        bigBtn('🔯 تشكيلات (Lv${life.formationLvl})', ()=>doYear('formation')),
         bigBtn('🛌 راحة وعلاج', ()=>doYear('rest')),
         bigBtn('🥋 مبارزة ودية (اقرأ خصمك)', ()=>duel(rnd(30,60)+life.realm*40)),
       ] else if (eventChoices.isNotEmpty)
@@ -117,9 +125,17 @@ extension Ui on _State {
         bigBtn('⏭️ العام التالي', nextYear, primary: true),
     ]));
   Widget characterPage() => ListView(padding: const EdgeInsets.all(16), children: [
+    Text('🏆 الإنجازات: ${metaAchievements.length}/${Achievements.allAchievements.length} — تحدي الأسبوع: ${weeklyChallenge()}',
+      style: const TextStyle(color: gold, height: 1.7)),
+    Text('⚡ احتمال نجاح الاختراق القادم: ${((0.75 + life.formationLvl*0.02 - life.toxicity*0.03 + (life.s['karma']!>30?0.08:life.s['karma']!<-30?-0.15:0))*100).round()}% (تشكيلات +، سمّية حبوب −، كارما ±)',
+      style: const TextStyle(color: muted, height: 1.7)),
+    const SizedBox(height: 8),
+    SwitchListTile(title: const Text('تقليل الاهتزاز والصوت', style: TextStyle(color: paper)),
+      value: reduceHaptics, activeColor: gold,
+      onChanged: (v) => setState(() => reduceHaptics = v)),
     Text('${life.name} — ${life.origin}', style: const TextStyle(color: gold, fontSize: 20, fontWeight: FontWeight.bold)),
     const SizedBox(height: 6),
-    Text('Realm: ${realms[life.realm]} — قوة قتالية: ${life.power()} — مبارزات: ${life.wins}/${life.duels}',
+    Text('الجذر: ${life.root} — السلالة: ${life.bloodline}${life.weapon.isEmpty?'':' — سلاح: ${life.weapon}'}\nRealm: ${realms[life.realm]} — قوة قتالية: ${life.power()} — مبارزات: ${life.wins}/${life.duels}',
       style: const TextStyle(color: muted)),
     const SizedBox(height: 14),
     for (final e in statNames.entries) Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [

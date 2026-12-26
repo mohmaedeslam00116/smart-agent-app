@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data/events.dart';
 
@@ -19,7 +20,17 @@ part 'ui/scene_painter.dart';
 part 'systems/duels.dart';
 part 'systems/characters.dart';
 part 'systems/story_arcs.dart';
+part 'systems/cultivation.dart';
+part 'systems/story_engine.dart';
+part 'systems/emergent.dart';
+part 'systems/world_ai.dart';
+part 'systems/phase3.dart';
+part 'systems/achievements.dart';
+part 'systems/memory_rumor.dart';
+part 'systems/deep.dart';
 part 'data/events2.dart';
+part 'data/events3.dart';
+part 'data/chapters.dart';
 
 class XuanhuanApp extends StatelessWidget {
   const XuanhuanApp({super.key});

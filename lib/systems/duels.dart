@@ -19,7 +19,7 @@ extension Duels on _State {
   // مبارزة تُقرأ لا تُرمى: راقب إشارة الخصم واختر الرد الصحيح. أول من يصل 5 نقاط.
   Future<bool> duel(int oppPower, {int tournamentRound = 0}) async {
     life.duels++;
-    var my = 0, opp = 0;
+    var my = 0, opp = 0, streak = 0;
     final tells = [
       ('كتفه الأيمن يهبط… ضربة قاطعة قادمة!', 'صدّ', '🛡️ صدّ'),
       ('قدماه تتباعدان… كنسة أرضية!', 'تفادَ', '💨 تفادَ'),
@@ -30,22 +30,26 @@ extension Duels on _State {
       final pick = await showDialog<String>(context: context, barrierDismissible: false, builder: (ctx)=>AlertDialog(
         backgroundColor: panel,
         title: Text(tournamentRound>0?'🏆 البطولة — جولة $tournamentRound':'🥋 مبارزة', style: const TextStyle(color: gold)),
-        content: Text('النقاط: أنت $my — الخصم $opp\n\n👁️ ${tell.$1}',
+        content: Text('سجل قراءاتك الصحيحة في حياتك: ${life.flags.where((f)=>f.startsWith('tell:')).length}\nالنقاط: أنت $my — الخصم $opp${streak>=2?'  🔥 كومبو ×$streak':''}\n\n👁️ ${tell.$1}',
           style: const TextStyle(color: paper, fontSize: 16, height: 1.8)),
         actions: [
           for (final t in tells)
             TextButton(onPressed: ()=>Navigator.pop(ctx, t.$2), child: Text(t.$3)),
         ]));
       final powerEdge = life.power() - oppPower;
-      if (pick == tell.$2) {
-        my += powerEdge > 60 ? 2 : 1;
+      if (pick == tell.$2 && powerEdge < -90 && rng.nextDouble() < 0.35) {
+        opp++; // خصم أقوى بكثير يكسر حتى القراءة الصحيحة أحيانًا
+      } else if (pick == tell.$2) {
+        streak++; life.flags.add('tell:${tell.$2}:${life.age}:$my');
+        my += (powerEdge > 60 ? 2 : 1) + (streak >= 3 ? 1 : 0); // كومبو القراءات الصحيحة
       } else if (powerEdge > 90 && rng.nextDouble() < 0.6) {
         my++; // Realm أعلى يصد حتى القراءة الخاطئة
       } else {
-        opp++;
+        opp++; streak = 0;
       }
     }
     final won = my >= 5;
+    if (!reduceHaptics) { if (won) HapticFeedback.heavyImpact(); else HapticFeedback.mediumImpact(); }
     if (won) { life.wins++; life.s['fame']=life.s['fame']!+4; life.s['sword']=life.s['sword']!+1; }
     else life.s['health']=life.s['health']!-rnd(4,12);
     if (mounted) {

@@ -8,8 +8,8 @@ extension StoryArcs on _State {
         score > 65 ? 'A' : score > 50 ? 'B' : score > 38 ? 'C' : score > 26 ? 'D' :
         score > 16 ? 'E' : 'F';
     life.rank = rank;
-    life.flags.add('awakened');
-    final power = {'SSS':'شقّ الفراغ','SS':'عين الزمن','S':'قلب التنين','A':'نار سماوية',
+    life.flags.add('awakened'); assignRootBloodline();
+    final power = {'SSS':'شقّ الفراغ','SS':'عين الزمن','S':'قلب التنين','A':'نار العنقاء',
       'B':'ظل سريع','C':'قبضة حديدية','D':'حاسة حادة','E':'نفس طويل','F':'قدرة نائمة'}[rank]!;
     await showDialog(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
       backgroundColor: panel,
