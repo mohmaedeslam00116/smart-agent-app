@@ -1,0 +1,223 @@
+name: Build Android APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android Platform Files
+        run: |
+          cp pubspec.yaml /tmp/pubspec.yaml.bak
+          cp -r lib /tmp/lib.bak
+          flutter create --platforms=android --project-name=smart_agent_app .
+          rm -rf test
+          cp /tmp/pubspec.yaml.bak pubspec.yaml
+          rm -rf lib
+          cp -r /tmp/lib.bak lib
+
+      - name: Configure Android Permissions, Label, Version and Signing
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib
+          import re
+          import sys
+
+          # 1. Patch AndroidManifest.xml (INTERNET permission, Arabic label, cleartext support)
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest_path.exists():
+              sys.exit("AndroidManifest.xml not found!")
+          manifest = manifest_path.read_text(encoding="utf-8")
+
+          if 'android.permission.INTERNET' not in manifest:
+              manifest = re.sub(
+                  r'(<manifest\b[^>]*>)',
+                  r'\1\n    <uses-permission android:name="android.permission.INTERNET"/>',
+                  manifest,
+                  count=1,
+              )
+
+          manifest = re.sub(
+              r'android:label="[^"]*"',
+              'android:label="وكيل الذكاء"',
+              manifest,
+              count=1,
+          )
+
+          if 'usesCleartextTraffic' not in manifest:
+              manifest = re.sub(
+                  r'(<application\b)',
+                  r'\1 android:usesCleartextTraffic="true"',
+                  manifest,
+                  count=1,
+              )
+
+          manifest_path.write_text(manifest, encoding="utf-8")
+
+          # 2. Patch Gradle build file (Kotlin DSL or Groovy)
+          kts_path = pathlib.Path("android/app/build.gradle.kts")
+          groovy_path = pathlib.Path("android/app/build.gradle")
+
+          if kts_path.exists():
+              gradle = kts_path.read_text(encoding="utf-8")
+
+              # versionCode & versionName using GITHUB_RUN_NUMBER
+              gradle = re.sub(
+                  r'versionCode\s*=\s*flutter\.versionCode',
+                  'versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: flutter.versionCode',
+                  gradle,
+                  count=1,
+              )
+              gradle = re.sub(
+                  r'versionName\s*=\s*flutter\.versionName',
+                  'versionName = System.getenv("GITHUB_RUN_NUMBER")?.let { "1.0.$it" } ?: flutter.versionName',
+                  gradle,
+                  count=1,
+              )
+
+              signing_block_kts = """    signingConfigs {
+                  create("release") {
+                      val keystorePath = System.getenv("KEYSTORE_PATH")
+                      if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+                          storeFile = file(keystorePath)
+                          storePassword = System.getenv("STORE_PASSWORD") ?: "android"
+                          keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"
+                          keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
+                      }
+                  }
+              }
+
+              buildTypes {"""
+
+              if not re.search(r'signingConfigs\s*\{', gradle):
+                  gradle = re.sub(r'[ \t]*buildTypes\s*\{', signing_block_kts, gradle, count=1)
+
+              release_signing_expr = (
+                  'val releaseSigning = signingConfigs.getByName("release")\n'
+                  '            signingConfig = if (releaseSigning.storeFile != null) '
+                  'releaseSigning else signingConfigs.getByName("debug")'
+              )
+              gradle, count = re.subn(
+                  r'signingConfig\s*=\s*signingConfigs(?:\.getByName\("debug"\)|\.debug)',
+                  release_signing_expr,
+                  gradle,
+                  count=1,
+              )
+              if count == 0:
+                  gradle, count = re.subn(
+                      r'signingConfig\s+signingConfigs(?:\.getByName\("debug"\)|\.debug)',
+                      'val releaseSigning = signingConfigs.getByName("release")\n'
+                      '            signingConfig = if (releaseSigning.storeFile != null) releaseSigning else signingConfigs.getByName("debug")',
+                      gradle,
+                      count=1,
+                  )
+
+              if 'create("release")' not in gradle or count == 0:
+                  sys.exit("Failed to patch signingConfigs in build.gradle.kts!")
+
+              kts_path.write_text(gradle, encoding="utf-8")
+              print("Patched android/app/build.gradle.kts successfully.")
+
+          elif groovy_path.exists():
+              gradle = groovy_path.read_text(encoding="utf-8")
+
+              gradle = re.sub(
+                  r'versionCode\s*=?\s*flutter\.versionCode',
+                  'versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toInteger() ?: flutter.versionCode)',
+                  gradle,
+                  count=1,
+              )
+              gradle = re.sub(
+                  r'versionName\s*=?\s*flutter\.versionName',
+                  'versionName = (System.getenv("GITHUB_RUN_NUMBER") ? "1.0.${System.getenv(\'GITHUB_RUN_NUMBER\')}" : flutter.versionName)',
+                  gradle,
+                  count=1,
+              )
+
+              signing_block_groovy = """    signingConfigs {
+                  release {
+                      def keystorePath = System.getenv("KEYSTORE_PATH")
+                      if (keystorePath != null && !keystorePath.trim().isEmpty() && file(keystorePath).exists()) {
+                          storeFile file(keystorePath)
+                          storePassword System.getenv("STORE_PASSWORD") ?: "android"
+                          keyAlias System.getenv("KEY_ALIAS") ?: "androiddebugkey"
+                          keyPassword System.getenv("KEY_PASSWORD") ?: "android"
+                      }
+                  }
+              }
+
+              buildTypes {"""
+
+              if not re.search(r'signingConfigs\s*\{', gradle):
+                  gradle = re.sub(r'[ \t]*buildTypes\s*\{', signing_block_groovy, gradle, count=1)
+
+              release_signing_groovy = (
+                  'def releaseSigning = signingConfigs.findByName("release")\n'
+                  '            signingConfig = (releaseSigning != null && releaseSigning.storeFile != null) '
+                  '? releaseSigning : signingConfigs.debug'
+              )
+              gradle, count = re.subn(
+                  r'signingConfig\s*=?\s*signingConfigs(?:\.getByName\("debug"\)|\.debug)',
+                  release_signing_groovy,
+                  gradle,
+                  count=1,
+              )
+
+              if 'signingConfigs.findByName("release")' not in gradle or count == 0:
+                  sys.exit("Failed to patch signingConfigs in build.gradle!")
+
+              groovy_path.write_text(gradle, encoding="utf-8")
+              print("Patched android/app/build.gradle successfully.")
+          else:
+              sys.exit("Neither build.gradle.kts nor build.gradle found!")
+          PYEOF
+
+      - name: Setup Unified Signing Key
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEY_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$SIGNING_KEY_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "Unified signing key configured from SIGNING_KEY_BASE64."
+          else
+            echo "SIGNING_KEY_BASE64 not provided; falling back to debug signing."
+          fi
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart Code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build Release APK
+        run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-agent-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
